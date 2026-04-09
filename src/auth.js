@@ -84,3 +84,26 @@ export async function apiResetAdminUserPassword(token, id, password) {
   return data;
 }
 
+export async function apiExportRbac(token) {
+  const res = await fetch(`${API_BASE}/admin/rbac/export`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || "ADMIN_EXPORT_RBAC_FAILED");
+  return data;
+}
+
+export async function apiImportRbac(token, body) {
+  const res = await fetch(`${API_BASE}/admin/rbac/import`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || "ADMIN_IMPORT_RBAC_FAILED");
+  return data;
+}
+

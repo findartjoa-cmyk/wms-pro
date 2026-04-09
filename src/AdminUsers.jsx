@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { apiAdminUsers, apiCreateAdminUser, apiResetAdminUserPassword, apiUpdateAdminUser } from "./auth.js";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { apiAdminUsers, apiCreateAdminUser, apiExportRbac, apiImportRbac, apiResetAdminUserPassword, apiUpdateAdminUser } from "./auth.js";
 
 function Checkbox({ checked, onChange, label, disabled }) {
   return (
@@ -19,6 +19,7 @@ export default function AdminUsers({ token }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({ username: "", name: "", role: "staff", password: "" });
   const [resetPw, setResetPw] = useState({ open: false, password: "" });
+  const fileRef = useRef(null);
 
   const selected = useMemo(() => data?.users?.find(u => u.id === selectedId) || null, [data, selectedId]);
 
@@ -130,6 +131,44 @@ export default function AdminUsers({ token }) {
     }
   };
 
+  const exportRbac = async () => {
+    setSaving(true);
+    setErr("");
+    try {
+      const data = await apiExportRbac(token);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `rbac-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (ex) {
+      setErr(ex?.message || "EXPORT_FAILED");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const importRbac = async (file) => {
+    if (!file) return;
+    setSaving(true);
+    setErr("");
+    try {
+      const text = await file.text();
+      const json = JSON.parse(text);
+      await apiImportRbac(token, json);
+      await reload();
+    } catch (ex) {
+      setErr(ex?.message || "IMPORT_FAILED");
+    } finally {
+      setSaving(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
   if (loading) {
     return <div style={{ color: "#9ca3af" }}>載入中...</div>;
   }
@@ -154,22 +193,65 @@ export default function AdminUsers({ token }) {
       <div style={{ background: "#0d1117", border: "1px solid #1f2937", borderRadius: 12, overflow: "hidden" }}>
         <div style={{ padding: "12px 14px", borderBottom: "1px solid #111827", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span style={{ color: "#9ca3af", fontSize: 13 }}>帳號</span>
-          <button
-            onClick={() => setCreateOpen(v => !v)}
-            disabled={saving}
-            style={{
-              background: "none",
-              border: "1px solid #374151",
-              color: "#9ca3af",
-              padding: "6px 10px",
-              borderRadius: 10,
-              cursor: saving ? "not-allowed" : "pointer",
-              fontFamily: "'DM Mono', monospace",
-              fontSize: 12,
-            }}
-          >
-            ＋ 新增
-          </button>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              onClick={exportRbac}
+              disabled={saving}
+              style={{
+                background: "none",
+                border: "1px solid #374151",
+                color: "#9ca3af",
+                padding: "6px 10px",
+                borderRadius: 10,
+                cursor: saving ? "not-allowed" : "pointer",
+                fontFamily: "'DM Mono', monospace",
+                fontSize: 12,
+              }}
+            >
+              匯出
+            </button>
+
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json"
+              style={{ display: "none" }}
+              onChange={(e) => importRbac(e.target.files?.[0])}
+            />
+            <button
+              onClick={() => fileRef.current?.click()}
+              disabled={saving}
+              style={{
+                background: "none",
+                border: "1px solid #374151",
+                color: "#9ca3af",
+                padding: "6px 10px",
+                borderRadius: 10,
+                cursor: saving ? "not-allowed" : "pointer",
+                fontFamily: "'DM Mono', monospace",
+                fontSize: 12,
+              }}
+            >
+              匯入
+            </button>
+
+            <button
+              onClick={() => setCreateOpen(v => !v)}
+              disabled={saving}
+              style={{
+                background: "none",
+                border: "1px solid #374151",
+                color: "#9ca3af",
+                padding: "6px 10px",
+                borderRadius: 10,
+                cursor: saving ? "not-allowed" : "pointer",
+                fontFamily: "'DM Mono', monospace",
+                fontSize: 12,
+              }}
+            >
+              ＋ 新增
+            </button>
+          </div>
         </div>
 
         {createOpen && (

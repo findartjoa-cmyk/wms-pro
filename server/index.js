@@ -67,6 +67,28 @@ function saveData(data) {
 
 let DATA = loadData();
 
+function isStringArray(x) {
+  return Array.isArray(x) && x.every(v => typeof v === "string");
+}
+
+function validateImportData(d) {
+  if (!d || typeof d !== "object") return false;
+  if (!d.rolePermissions || typeof d.rolePermissions !== "object") return false;
+  if (!d.users || !Array.isArray(d.users)) return false;
+  const roles = Object.keys(d.rolePermissions);
+  if (roles.length === 0) return false;
+  for (const r of roles) {
+    if (!isStringArray(d.rolePermissions[r])) return false;
+  }
+  for (const u of d.users) {
+    if (!u || typeof u !== "object") return false;
+    if (!u.id || !u.username || !u.name || !u.role || !u.passwordHash) return false;
+    if (!d.rolePermissions[u.role]) return false;
+    if (u.permissionsOverride !== null && u.permissionsOverride !== undefined && !isStringArray(u.permissionsOverride)) return false;
+  }
+  return true;
+}
+
 function effectivePermissions(user) {
   if (Array.isArray(user.permissionsOverride)) return user.permissionsOverride;
   return DATA.rolePermissions?.[user.role] || [];
@@ -145,6 +167,23 @@ app.get("/admin/users", authMiddleware, (req, res) => {
     rolePermissions: DATA.rolePermissions,
     allPermissions: listAllPermissions(),
   });
+});
+
+app.get("/admin/rbac/export", authMiddleware, (req, res) => {
+  const perms = req.user?.permissions || [];
+  if (!perms.includes("admin:users")) return res.status(403).json({ error: "FORBIDDEN" });
+  // 包含 passwordHash（匯入才能還原），請妥善保存檔案
+  return res.json(DATA);
+});
+
+app.post("/admin/rbac/import", authMiddleware, (req, res) => {
+  const perms = req.user?.permissions || [];
+  if (!perms.includes("admin:users")) return res.status(403).json({ error: "FORBIDDEN" });
+  const next = req.body;
+  if (!validateImportData(next)) return res.status(400).json({ error: "INVALID_RBAC_DATA" });
+  DATA = next;
+  saveData(DATA);
+  return res.json({ ok: true });
 });
 
 app.patch("/admin/users/:id", authMiddleware, (req, res) => {
